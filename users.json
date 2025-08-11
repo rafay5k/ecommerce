@@ -1,0 +1,18 @@
+[
+  {
+    "email": "user@example.com",
+    "password": "password123"
+  },
+  {
+    "email": "user3@example.com",
+    "password": "updatedPassword123"
+  },
+  {
+    "email": "user4@example.com",
+    "password": "password123"
+  },
+  {
+    "email": "user6@example.com",
+    "password": "password123"
+  }
+]
