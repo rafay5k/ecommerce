@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fit Hai Yaaar! - Admin Panel</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback } = React;
+
+        // API Functions
+        const api = {
+            login: async (identifier, password, isUsername = false) => {
+                const loginData = isUsername 
+                    ? { username: identifier, password }
+                    : { email: identifier, password };
+
+                const response = await fetch('/api/users/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(loginData)
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message);
+                return data;
+            },
+
+            getProducts: async () => {
+                const response = await fetch('/api/products');
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || 'Failed to fetch products');
+                return data;
+            },
+
+            addProduct: async (formData, token) => {
+                const response = await fetch('/api/products', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData // Send as FormData for file uploads
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || data.message || 'Failed to add product');
+                return data;
+            },
+
+            updateProduct: async (productId, formData, token) => {
+                const response = await fetch(`/api/products/${productId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || data.message || 'Failed to update product');
+                return data;
+            },
+
+            deleteProduct: async (productId, token) => {
+                const response = await fetch(`/api/products/${productId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                if (!response.ok) {
+                    const data = await response.json();
+                    throw new Error(data.error || data.message || 'Failed to delete product');
+                }
+                return true;
+            },
+
+            getUsers: async (token) => {
+                const response = await fetch('/api/users', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || 'Failed to fetch users');
+                return data;
+            }
+        };
+
+        // Main Admin App Component
+        function AdminApp() {
+            const [user, setUser] = useState(null);
+            const [activeTab, setActiveTab] = useState('products');
+            const [loading, setLoading] = useState(true);
+
+            useEffect(() => {
+                const token = localStorage.getItem('adminToken');
+                if (token) {
+                    try {
+                        const payload = JSON.parse(atob(token.split('.')[1]));
+                        setUser({
+                            id: payload.userId,
+                            username: payload.username,
+                            email: payload.email,
+                            role: payload.role
+                        });
+                    } catch (error) {
+                        console.error('Invalid token:', error);
+                        localStorage.removeItem('adminToken');
+                    }
+                }
+                setLoading(false);
+            }, []);
+
+            const handleLogin = (userData, token) => {
+                localStorage.setItem('adminToken', token);
+                setUser(userData);
+            };
+
+            const handleLogout = () => {
+                localStorage.removeItem('adminToken');
+                setUser(null);
+                setActiveTab('products');
+            };
+
+            if (loading) {
+                return (
+                    <div className="flex justify-center items-center min-h-screen">
+                        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500"></div>
+                    </div>
+                );
+            }
+
+            if (!user) {
+                return <LoginForm onLogin={handleLogin} />;
+            }
+
+            return (
+                <div className="min-h-screen bg-gray-100">
+                    {/* Navigation */}
+                    <nav className="bg-white shadow-sm border-b">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex justify-between h-16">
+                                <div className="flex items-center">
+                                    <h1 className="text-xl font-bold text-gray-800">Fit Hai Yaaar! - Admin Panel</h1>
+                                </div>
+                                <div className="flex items-center space-x-4">
+                                    <span className="text-gray-600">Welcome, {user.username}</span>
+                                    <button
+                                        onClick={handleLogout}
+                                        className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md text-sm"
+                                    >
+                                        <i className="fas fa-sign-out-alt mr-2"></i>
+                                        Logout
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </nav>
+
+                    {/* Tab Navigation */}
+                    <div className="bg-white border-b">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex space-x-8">
+                                <button
+                                    onClick={() => setActiveTab('products')}
+                                    className={`py-4 px-1 border-b-2 font-medium text-sm ${
+                                        activeTab === 'products'
+                                            ? 'border-blue-500 text-blue-600'
+                                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                                    }`}
+                                >
+                                    <i className="fas fa-tshirt mr-2"></i>
+                                    Products Management
+                                </button>
+                                <button
+                                    onClick={() => setActiveTab('users')}
+                                    className={`py-4 px-1 border-b-2 font-medium text-sm ${
+                                        activeTab === 'users'
+                                            ? 'border-blue-500 text-blue-600'
+                                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                                    }`}
+                                >
+                                    <i className="fas fa-users mr-2"></i>
+                                    Users Management
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Content */}
+                    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+                        {activeTab === 'products' && <ProductManagement />}
+                        {activeTab === 'users' && <UserManagement />}
+                    </div>
+                </div>
+            );
+        }
+
+        // Login Form Component
+        function LoginForm({ onLogin }) {
+            const [identifier, setIdentifier] = useState(''); // Can be username or email
+            const [password, setPassword] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState('');
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                setError('');
+
+                try {
+                    // Determine if it's an email or username
+                    const isEmail = identifier.includes('@');
+                    
+                    const response = await api.login(identifier, password, !isEmail);
+                    
+                    if (response.user.role !== 'admin') {
+                        throw new Error('Access denied. Admin privileges required.');
+                    }
+
+                    onLogin(response.user, response.token);
+                } catch (error) {
+                    setError(error.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+                    <div className="max-w-md w-full space-y-8">
+                        <div>
+                            <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
+                                Fit Hai Yaaar! Admin
+                            </h2>
+                            <p className="mt-2 text-center text-sm text-gray-600">
+                                Sign in to manage your e-commerce store
+                            </p>
+                        </div>
+                        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+                            {error && (
+                                <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
+                                    <i className="fas fa-exclamation-triangle mr-2"></i>
+                                    {error}
+                                </div>
+                            )}
+                            <div className="space-y-4">
+                                <input
+                                    type="text"
+                                    required
+                                    value={identifier}
+                                    onChange={(e) => setIdentifier(e.target.value)}
+                                    placeholder="Username or Email address"
+                                    className="appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                />
+                                <input
+                                    type="password"
+                                    required
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="Password"
+                                    className="appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50"
+                            >
+                                {loading ? (
+                                    <>
+                                        <i className="fas fa-spinner fa-spin mr-2"></i>
+                                        Signing in...
+                                    </>
+                                ) : (
+                                    <>
+                                        <i className="fas fa-sign-in-alt mr-2"></i>
+                                        Sign in
+                                    </>
+                                )}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            );
+        }
+
+        // Product Management Component
+        function ProductManagement() {
+            const [products, setProducts] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [showAddForm, setShowAddForm] = useState(false);
+            const [editingProduct, setEditingProduct] = useState(null);
+            const [error, setError] = useState('');
+            const [success, setSuccess] = useState('');
+
+            const fetchProducts = useCallback(async () => {
+                try {
+                    setLoading(true);
+                    const data = await api.getProducts();
+                    setProducts(data);
+                } catch (error) {
+                    setError('Failed to fetch products: ' + error.message);
+                } finally {
+                    setLoading(false);
+                }
+            }, []);
+
+            useEffect(() => {
+                fetchProducts();
+            }, [fetchProducts]);
+
+            const handleAddProduct = () => {
+                setEditingProduct(null);
+                setShowAddForm(true);
+            };
+
+            const handleEditProduct = (product) => {
+                setEditingProduct(product);
+                setShowAddForm(true);
+            };
+
+            const handleDeleteProduct = async (productId) => {
+                if (!confirm('Are you sure you want to delete this product?')) return;
+
+                try {
+                    const token = localStorage.getItem('adminToken');
+                    await api.deleteProduct(productId, token);
+                    setSuccess('Product deleted successfully');
+                    fetchProducts();
+                } catch (error) {
+                    setError('Failed to delete product: ' + error.message);
+                }
+            };
+
+            const handleProductSubmit = async (formData) => {
+                try {
+                    const token = localStorage.getItem('adminToken');
+                    
+                    if (editingProduct) {
+                        await api.updateProduct(editingProduct._id, formData, token);
+                        setSuccess('Product updated successfully');
+                    } else {
+                        await api.addProduct(formData, token);
+                        setSuccess('Product added successfully');
+                    }
+
+                    setShowAddForm(false);
+                    setEditingProduct(null);
+                    fetchProducts();
+                    
+                    // Dispatch event to refresh main page products
+                    window.dispatchEvent(new CustomEvent('productUpdated'));
+                } catch (error) {
+                    setError('Failed to save product: ' + error.message);
+                }
+            };
+
+            if (loading) {
+                return (
+                    <div className="flex justify-center py-8">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="space-y-6">
+                    {/* Header */}
+                    <div className="flex justify-between items-center">
+                        <div>
+                            <h3 className="text-lg font-medium text-gray-900">Product Management</h3>
+                            <p className="text-sm text-gray-600">Manage your store products with images and sizes</p>
+                        </div>
+                        <button
+                            onClick={handleAddProduct}
+                            className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-md text-sm shadow-sm"
+                        >
+                            <i className="fas fa-plus mr-2"></i>
+                            Add New Product
+                        </button>
+                    </div>
+
+                    {/* Messages */}
+                    {error && (
+                        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
+                            <i className="fas fa-exclamation-triangle mr-2"></i>
+                            {error}
+                            <button onClick={() => setError('')} className="float-right">&times;</button>
+                        </div>
+                    )}
+                    {success && (
+                        <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded">
+                            <i className="fas fa-check-circle mr-2"></i>
+                            {success}
+                            <button onClick={() => setSuccess('')} className="float-right">&times;</button>
+                        </div>
+                    )}
+
+                    {/* Product Form Modal */}
+                    {showAddForm && (
+                        <ProductForm
+                            product={editingProduct}
+                            onSubmit={handleProductSubmit}
+                            onCancel={() => {
+                                setShowAddForm(false);
+                                setEditingProduct(null);
+                            }}
+                        />
+                    )}
+
+                    {/* Products Grid */}
+                    <div className="bg-white shadow overflow-hidden sm:rounded-lg">
+                        <div className="px-4 py-5 sm:p-6">
+                            {products.length === 0 ? (
+                                <div className="text-center py-12">
+                                    <i className="fas fa-box-open text-gray-400 text-4xl mb-4"></i>
+                                    <p className="text-gray-500">No products found. Add your first product!</p>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                    {products.map((product) => (
+                                        <div key={product._id} className="bg-white border rounded-lg shadow-sm hover:shadow-md transition-shadow">
+                                            <div className="relative">
+                                                {product.imageUrl && (
+                                                    <img 
+                                                        className="w-full h-48 object-cover rounded-t-lg" 
+                                                        src={product.imageUrl} 
+                                                        alt={product.name}
+                                                        onError={(e) => {
+                                                            e.target.src = '/assets/placeholder.jpg';
+                                                        }}
+                                                    />
+                                                )}
+                                                <div className="absolute top-2 right-2 flex space-x-1">
+                                                    {product.isNewArrival && (
+                                                        <span className="bg-green-500 text-white text-xs px-2 py-1 rounded">New</span>
+                                                    )}
+                                                    {product.isPopular && (
+                                                        <span className="bg-orange-500 text-white text-xs px-2 py-1 rounded">Popular</span>
+                                                    )}
+                                                </div>
+                                                <div className="absolute top-2 left-2">
+                                                    <span className={`text-xs px-2 py-1 rounded ${
+                                                        product.inStock && product.stock > 0
+                                                            ? 'bg-green-100 text-green-800'
+                                                            : 'bg-red-100 text-red-800'
+                                                    }`}>
+                                                        {product.inStock && product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="p-4">
+                                                <h4 className="font-medium text-gray-900 truncate">{product.name}</h4>
+                                                <p className="text-sm text-gray-500 mt-1 truncate">{product.description}</p>
+                                                <div className="mt-2">
+                                                    <span className="text-lg font-bold text-gray-900">₨{product.discountedPrice}</span>
+                                                    {product.actualPrice !== product.discountedPrice && (
+                                                        <span className="text-sm text-gray-500 line-through ml-2">₨{product.actualPrice}</span>
+                                                    )}
+                                                </div>
+                                                <div className="mt-2">
+                                                    <span className="text-sm text-gray-600">Category: {product.categoryName}</span>
+                                                </div>
+                                                <div className="mt-2">
+                                                    <span className="text-sm text-gray-600">Sizes: {product.sizes?.join(', ') || 'N/A'}</span>
+                                                </div>
+                                                <div className="mt-4 flex justify-between">
+                                                    <button
+                                                        onClick={() => handleEditProduct(product)}
+                                                        className="text-blue-600 hover:text-blue-800 text-sm"
+                                                    >
+                                                        <i className="fas fa-edit mr-1"></i>
+                                                        Edit
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDeleteProduct(product._id)}
+                                                        className="text-red-600 hover:text-red-800 text-sm"
+                                                    >
+                                                        <i className="fas fa-trash mr-1"></i>
+                                                        Delete
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Product Form Component
+        function ProductForm({ product, onSubmit, onCancel }) {
+            const [formData, setFormData] = useState({
+                name: product?.name || '',
+                description: product?.description || '',
+                actualPrice: product?.actualPrice || '',
+                discountedPrice: product?.discountedPrice || '',
+                stock: product?.stock || 10,
+                categoryName: product?.categoryName || 'T-Shirts',
+                sizes: product?.sizes || ['S', 'M', 'L'],
+                isPopular: product?.isPopular || false,
+                isNewArrival: product?.isNewArrival || false,
+                inStock: product?.inStock !== false
+            });
+            
+            const [images, setImages] = useState([]);
+            const [imageUrls, setImageUrls] = useState({
+                primary: product?.imageUrl || '',
+                secondary: product?.imageUrl2 || ''
+            });
+            const [submitting, setSubmitting] = useState(false);
+
+            const categories = ['T-Shirts', 'Hoodies', 'Accessories', 'Sweatshirts', 'Polos', 'Jackets'];
+            const availableSizes = ['S', 'M', 'L', 'XL'];
+
+            const handleChange = (e) => {
+                const { name, value, type, checked } = e.target;
+                setFormData(prev => ({
+                    ...prev,
+                    [name]: type === 'checkbox' ? checked : value
+                }));
+            };
+
+            const handleSizeChange = (size) => {
+                setFormData(prev => ({
+                    ...prev,
+                    sizes: prev.sizes.includes(size) 
+                        ? prev.sizes.filter(s => s !== size)
+                        : [...prev.sizes, size]
+                }));
+            };
+
+            const handleImageChange = (e) => {
+                const files = Array.from(e.target.files);
+                if (files.length > 2) {
+                    alert('Maximum 2 images allowed');
+                    return;
+                }
+                setImages(files);
+            };
+
+            const handleImageUrlChange = (type, value) => {
+                setImageUrls(prev => ({
+                    ...prev,
+                    [type]: value
+                }));
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setSubmitting(true);
+
+                try {
+                    const submitData = new FormData();
+                    
+                    // Add all form fields
+                    Object.keys(formData).forEach(key => {
+                        if (key === 'sizes') {
+                            submitData.append(key, formData[key].join(','));
+                        } else {
+                            submitData.append(key, formData[key]);
+                        }
+                    });
+
+                    // Add image files
+                    images.forEach((image, index) => {
+                        submitData.append('images', image);
+                    });
+
+                    // Add image URLs if provided and no files uploaded
+                    if (images.length === 0) {
+                        if (imageUrls.primary) {
+                            submitData.append('imageUrl', imageUrls.primary);
+                        }
+                        if (imageUrls.secondary) {
+                            submitData.append('imageUrl2', imageUrls.secondary);
+                        }
+                    }
+
+                    await onSubmit(submitData);
+                } catch (error) {
+                    console.error('Error submitting form:', error);
+                } finally {
+                    setSubmitting(false);
+                }
+            };
+
+            return (
+                <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+                    <div className="relative top-10 mx-auto p-5 border w-11/12 md:w-2/3 lg:w-1/2 shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+                        <div className="mt-3">
+                            <h3 className="text-lg font-medium text-gray-900 mb-4">
+                                {product ? 'Edit Product' : 'Add New Product'}
+                            </h3>
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                {/* Basic Info */}
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Product Name *</label>
+                                        <input
+                                            type="text"
+                                            name="name"
+                                            value={formData.name}
+                                            onChange={handleChange}
+                                            required
+                                            className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                            placeholder="e.g., Cool Graphic Tee"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Category *</label>
+                                        <select
+                                            name="categoryName"
+                                            value={formData.categoryName}
+                                            onChange={handleChange}
+                                            required
+                                            className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                        >
+                                            {categories.map(cat => (
+                                                <option key={cat} value={cat}>{cat}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+
+                                {/* Description */}
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700">Description</label>
+                                    <textarea
+                                        name="description"
+                                        value={formData.description}
+                                        onChange={handleChange}
+                                        rows="3"
+                                        className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                        placeholder="Product description..."
+                                    />
+                                </div>
+
+                                {/* Pricing */}
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Actual Price (₨) *</label>
+                                        <input
+                                            type="number"
+                                            name="actualPrice"
+                                            value={formData.actualPrice}
+                                            onChange={handleChange}
+                                            required
+                                            step="0.01"
+                                            min="0"
+                                            className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Discounted Price (₨) *</label>
+                                        <input
+                                            type="number"
+                                            name="discountedPrice"
+                                            value={formData.discountedPrice}
+                                            onChange={handleChange}
+                                            required
+                                            step="0.01"
+                                            min="0"
+                                            className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Stock Quantity</label>
+                                        <input
+                                            type="number"
+                                            name="stock"
+                                            value={formData.stock}
+                                            onChange={handleChange}
+                                            min="0"
+                                            className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Sizes */}
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">Available Sizes</label>
+                                    <div className="flex space-x-4">
+                                        {availableSizes.map(size => (
+                                            <label key={size} className="flex items-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={formData.sizes.includes(size)}
+                                                    onChange={() => handleSizeChange(size)}
+                                                    className="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-300 focus:ring focus:ring-blue-200 focus:ring-opacity-50"
+                                                />
+                                                <span className="ml-2 text-sm">{size}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Images */}
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">Product Images</label>
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label className="block text-sm text-gray-600">Upload Images (Max 2)</label>
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                multiple
+                                                onChange={handleImageChange}
+                                                className="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                                            />
+                                        </div>
+                                        <div className="text-center text-gray-500">OR</div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-sm text-gray-600">Primary Image URL</label>
+                                                <input
+                                                    type="url"
+                                                    value={imageUrls.primary}
+                                                    onChange={(e) => handleImageUrlChange('primary', e.target.value)}
+                                                    className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                                    placeholder="https://example.com/image1.jpg"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-sm text-gray-600">Secondary Image URL</label>
+                                                <input
+                                                    type="url"
+                                                    value={imageUrls.secondary}
+                                                    onChange={(e) => handleImageUrlChange('secondary', e.target.value)}
+                                                    className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                                    placeholder="https://example.com/image2.jpg"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Product Status */}
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <label className="flex items-center">
+                                        <input
+                                            type="checkbox"
+                                            name="inStock"
+                                            checked={formData.inStock}
+                                            onChange={handleChange}
+                                            className="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-300 focus:ring focus:ring-blue-200 focus:ring-opacity-50"
+                                        />
+                                        <span className="ml-2 text-sm">In Stock</span>
+                                    </label>
+                                    <label className="flex items-center">
+                                        <input
+                                            type="checkbox"
+                                            name="isPopular"
+                                            checked={formData.isPopular}
+                                            onChange={handleChange}
+                                            className="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-300 focus:ring focus:ring-blue-200 focus:ring-opacity-50"
+                                        />
+                                        <span className="ml-2 text-sm">Popular Product</span>
+                                    </label>
+                                    <label className="flex items-center">
+                                        <input
+                                            type="checkbox"
+                                            name="isNewArrival"
+                                            checked={formData.isNewArrival}
+                                            onChange={handleChange}
+                                            className="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-300 focus:ring focus:ring-blue-200 focus:ring-opacity-50"
+                                        />
+                                        <span className="ml-2 text-sm">New Arrival</span>
+                                    </label>
+                                </div>
+
+                                {/* Action Buttons */}
+                                <div className="flex justify-end space-x-3 pt-4 border-t">
+                                    <button
+                                        type="button"
+                                        onClick={onCancel}
+                                        className="bg-gray-300 hover:bg-gray-400 text-gray-800 px-4 py-2 rounded-md"
+                                        disabled={submitting}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={submitting}
+                                        className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-md disabled:opacity-50"
+                                    >
+                                        {submitting ? (
+                                            <>
+                                                <i className="fas fa-spinner fa-spin mr-2"></i>
+                                                {product ? 'Updating...' : 'Adding...'}
+                                            </>
+                                        ) : (
+                                            <>
+                                                <i className="fas fa-save mr-2"></i>
+                                                {product ? 'Update Product' : 'Add Product'}
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // User Management Component
+        function UserManagement() {
+            const [users, setUsers] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState('');
+
+            const fetchUsers = useCallback(async () => {
+                try {
+                    setLoading(true);
+                    const token = localStorage.getItem('adminToken');
+                    const data = await api.getUsers(token);
+                    setUsers(data);
+                } catch (error) {
+                    setError('Failed to fetch users: ' + error.message);
+                } finally {
+                    setLoading(false);
+                }
+            }, []);
+
+            useEffect(() => {
+                fetchUsers();
+            }, [fetchUsers]);
+
+            if (loading) {
+                return (
+                    <div className="flex justify-center py-8">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="space-y-6">
+                    <div>
+                        <h3 className="text-lg font-medium text-gray-900">User Management</h3>
+                        <p className="text-sm text-gray-600">View and manage registered users</p>
+                    </div>
+                    
+                    {error && (
+                        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
+                            <i className="fas fa-exclamation-triangle mr-2"></i>
+                            {error}
+                            <button onClick={() => setError('')} className="float-right">&times;</button>
+                        </div>
+                    )}
+
+                    <div className="bg-white shadow overflow-hidden sm:rounded-lg">
+                        <div className="px-4 py-5 sm:p-6">
+                            {users.length === 0 ? (
+                                <div className="text-center py-12">
+                                    <i className="fas fa-users text-gray-400 text-4xl mb-4"></i>
+                                    <p className="text-gray-500">No users found</p>
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="min-w-full divide-y divide-gray-200">
+                                        <thead className="bg-gray-50">
+                                            <tr>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Joined</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="bg-white divide-y divide-gray-200">
+                                            {users.map((user) => (
+                                                <tr key={user._id}>
+                                                    <td className="px-6 py-4 whitespace-nowrap">
+                                                        <div className="flex items-center">
+                                                            <div className="flex-shrink-0 h-10 w-10">
+                                                                <div className="h-10 w-10 rounded-full bg-gray-300 flex items-center justify-center">
+                                                                    <i className="fas fa-user text-gray-600"></i>
+                                                                </div>
+                                                            </div>
+                                                            <div className="ml-4">
+                                                                <div className="text-sm font-medium text-gray-900">{user.username}</div>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                                        {user.email || 'N/A'}
+                                                    </td>
+                                                    <td className="px-6 py-4 whitespace-nowrap">
+                                                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                                                            user.role === 'admin' 
+                                                                ? 'bg-purple-100 text-purple-800' 
+                                                                : 'bg-gray-100 text-gray-800'
+                                                        }`}>
+                                                            {user.role}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-6 py-4 whitespace-nowrap">
+                                                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                                                            user.isOnline 
+                                                                ? 'bg-green-100 text-green-800' 
+                                                                : 'bg-gray-100 text-gray-800'
+                                                        }`}>
+                                                            {user.isOnline ? 'Online' : 'Offline'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                        {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'Unknown'}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Render the app
+        ReactDOM.render(<AdminApp />, document.getElementById('root'));
+    </script>
+</body>
+</html>
